@@ -247,52 +247,69 @@
     }
 
     // 2. ส่งข้อมูลฟอร์มและรูปภาพไปบันทึกที่ Code.gs (ฟังก์ชัน processForm)
-    async function handleFormSubmit(e) {
-      e.preventDefault();
-      showLoading(true, "กำลังบันทึกข้อมูล...");
+async function handleFormSubmit(e) {
+  e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
 
-      const formObject = {
-        product_id: document.getElementById("productId").value,
-        product_name: document.getElementById("productName").value,
-        brand: document.getElementById("brand").value,
-        product_category: document.getElementById("category").value,
-        quantity: document.getElementById("quantity").value,
-        employee: document.getElementById("employee").value,
-        productCode: document.getElementById("productCode").value,
-        imageFile: RESIZED_IMAGE_DATA ? {
-          base64Content: RESIZED_IMAGE_DATA.base64,
-          mimeType: RESIZED_IMAGE_DATA.mimeType,
-          fileName: RESIZED_IMAGE_DATA.fileName
-        } : null
-      };
+  const formObject = {
+    product_id: document.getElementById("productId").value,
+    product_name: document.getElementById("productName").value,
+    brand: document.getElementById("brand").value,
+    product_category: document.getElementById("category").value,
+    quantity: document.getElementById("quantity").value,
+    employee: document.getElementById("employee").value,
+    productCode: document.getElementById("productCode").value,
+    imageFile: RESIZED_IMAGE_DATA ? {
+      base64Content: RESIZED_IMAGE_DATA.base64,
+      mimeType: RESIZED_IMAGE_DATA.mimeType,
+      fileName: RESIZED_IMAGE_DATA.fileName
+    } : null
+  };
 
-      try {
-        const response = await fetch(GAS_API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(formObject)
-        });
-        const result = await response.json();
-        showLoading(false);
+  const bodyText = JSON.stringify(formObject);
+  const payloadKB = Math.round(bodyText.length / 1024);
+  showLoading(true, `กำลังบันทึกข้อมูล (~${payloadKB} KB)...`);
 
-        if (result.success) {
-          Swal.fire({
-            icon: 'success',
-            title: 'บันทึกสำเร็จ',
-            text: 'บันทึกข้อมูลสินค้าและส่งแจ้งเตือนเรียบร้อยแล้ว',
-            timer: 1500,
-            showConfirmButton: false
-          }).then(() => {
-            resetToScanMode();
-          });
-        } else {
-          throw new Error(result.message || "บันทึกข้อมูลไม่สำเร็จ");
-        }
-      } catch (error) {
-        showLoading(false);
-        Swal.fire('เกิดข้อผิดพลาด', error.message || 'ไม่สามารถบันทึกข้อมูลได้', 'error');
-      }
+  try {
+    const response = await fetch(GAS_API_URL, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: bodyText
+    });
+
+    const rawText = await response.text();
+    let result;
+    try {
+      result = JSON.parse(rawText);
+    } catch {
+      throw new Error(`เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ (HTTP ${response.status}): ${rawText.slice(0, 150)}`);
     }
+
+    showLoading(false);
+
+    if (result.success) {
+      Swal.fire({
+        icon: 'success',
+        title: 'บันทึกสำเร็จ',
+        text: 'บันทึกข้อมูลสินค้าและส่งแจ้งเตือนเรียบร้อยแล้ว',
+        timer: 1500,
+        showConfirmButton: false
+      }).then(() => {
+        resetToScanMode();
+      });
+    } else {
+      throw new Error(result.message || "บันทึกข้อมูลไม่สำเร็จ");
+    }
+  } catch (error) {
+    showLoading(false);
+    const msg = error.message || 'ไม่สามารถบันทึกข้อมูลได้';
+    Swal.fire('เกิดข้อผิดพลาด', `${msg} (ขนาดข้อมูล ~${payloadKB} KB)`, 'error');
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
 
     // 3. ระบบสแกนกล้องสด
     function startScanner() {
